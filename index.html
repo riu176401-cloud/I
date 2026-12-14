@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SMASH ARENA 61</title>
+<script src="https://unpkg.com"></script>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
+body{margin:0;padding:8px;background:#121222;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow-x:hidden;}
+h1{font-size:20px;margin:6px 0;color:#ff2a6d;text-shadow:0 0 8px rgba(255,42,109,0.5);}
+.screen{display:none;width:100%;max-width:800px;flex-direction:column;align-items:center;}
+.screen.active{display:flex;}
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:500px;margin-top:15px;}
+.btn{padding:14px;font-size:15px;font-weight:bold;border-radius:10px;border:none;background:linear-gradient(135deg,#ff2a6d,#d90429);color:#fff;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,0.4);}
+.btn:disabled{background:#33334d;color:#888;cursor:not-allowed;box-shadow:none;}
+.btn-sub{background:linear-gradient(135deg,#05d9e8,#0077b6);color:#0b0c10;}
+.btn-small{padding:7px 12px;font-size:13px;border-radius:6px;}
+.profile-bar{display:flex;align-items:center;gap:10px;background:#1e1e36;padding:8px 16px;border-radius:20px;border:1px solid #05d9e8;margin-bottom:8px;}
+.icon-badge{font-size:24px;background:#2b2b4b;padding:4px 8px;border-radius:50%;}
+.grid-list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:600px;margin:10px 0;max-height:320px;overflow-y:auto;}
+.card{background:#1e1e36;border:2px solid #444;border-radius:8px;padding:8px;text-align:center;cursor:pointer;font-size:12px;}
+.card.selected{border-color:#05d9e8;background:#263859;}
+.card.locked{opacity:0.4;cursor:not-allowed;}
+canvas{background:linear-gradient(to bottom,#16213e,#0f3460);border:3px solid #ff2a6d;border-radius:8px;width:100%;max-width:800px;height:auto;}
+.hud{display:flex;justify-content:space-between;width:100%;max-width:800px;margin-top:6px;font-weight:bold;font-size:14px;}
+.touch-controls{display:flex;justify-content:space-between;width:100%;max-width:800px;margin-top:10px;padding:0 5px;}
+.pad-group{display:flex;gap:10px;}
+.pad-btn{width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,0.15);border:2px solid rgba(255,255,255,0.4);color:#fff;font-size:15px;font-weight:bold;display:flex;align-items:center;justify-content:center;}
+.pad-btn.active{background:rgba(5,217,232,0.5);transform:scale(0.95);}
+.btn-atk{border-color:#ff2a6d;background:rgba(255,42,109,0.3);}
+.btn-spc{border-color:#f9c74f;background:rgba(249,199,79,0.3);color:#f9c74f;}
+.btn-jmp{border-color:#05d9e8;background:rgba(5,217,232,0.3);}
+.box{background:#1e1e36;padding:15px;border-radius:10px;border:1px solid #444;width:100%;max-width:450px;text-align:center;margin:8px 0;}
+input{padding:10px;font-size:16px;border-radius:6px;border:1px solid #05d9e8;background:#121222;color:#fff;text-align:center;width:160px;}
+</style>
+</head>
+<body>
+<h1>SMASH ARENA 61</h1>
+<div class="profile-bar">
+  <span class="icon-badge" id="current-icon">🔥</span>
+  <div>
+    <div style="font-size:13px;font-weight:bold;">プレイヤー ｜ 進行: <span id="story-progress-text">0</span>/5</div>
+    <div style="font-size:11px;color:#aaa;">解放キャラ: <span id="unlocked-char-count">2</span>/61体</div>
+  </div>
+  <button class="btn btn-small" style="background:#444;" onclick="resetSaveData()">初期化</button>
+</div>
+
+<div id="screen-menu" class="screen active">
+  <div class="menu-grid">
+    <button class="btn" onclick="openStory()">📖 ストーリー</button>
+    <button class="btn" id="menu-battle" onclick="openCharSelect('free')">⚔️ フリー対戦<br><span style="font-size:11px;">(1話クリアで解放)</span></button>
+    <button class="btn btn-sub" id="menu-icon" onclick="openIcons()">🎨 アイコン変更<br><span style="font-size:11px;">(2話クリアで解放)</span></button>
+    <button class="btn btn-sub" id="menu-stage" onclick="openStageEditor()">🛠️ ステージ作成<br><span style="font-size:11px;">(3話クリアで解放)</span></button>
+    <button class="btn" id="menu-friend" style="grid-column:span 2;" onclick="openOnlineLobby()">🌐 フレンド対戦 (通信)<br><span style="font-size:11px;">(4話クリアで解放)</span></button>
+  </div>
+</div>
+
+<div id="screen-story" class="screen">
+  <h3>ストーリー（クリアで機能＆キャラ解放）</h3>
+  <div id="story-list" style="width:100%;max-width:500px;display:flex;flex-direction:column;gap:8px;"></div>
+  <button class="btn btn-small" style="margin-top:12px;" onclick="showScreen('screen-menu')">戻る</button>
+</div>
+
+<div id="screen-online" class="screen">
+  <h3>🌐 フレンド通信対戦</h3>
+  <div class="box">
+    <div style="font-size:14px;margin-bottom:8px;">① 部屋を作って友達を待つ</div>
+    <button class="btn btn-small" onclick="hostOnlineRoom()">部屋を作る（合言葉発行）</button>
+    <div id="host-info" style="margin-top:10px;font-size:15px;color:#f9c74f;font-weight:bold;"></div>
+  </div>
+  <div class="box">
+    <div style="font-size:14px;margin-bottom:8px;">② 友達の合言葉を入れて参加</div>
+    <input type="text" id="join-code" placeholder="4桁の数字" maxlength="4">
+    <button class="btn btn-small btn-sub" onclick="joinOnlineRoom()">参加する</button>
+    <div id="join-status" style="margin-top:8px;font-size:12px;color:#aaa;"></div>
+  </div>
+  <button class="btn btn-small" style="background:#555;" onclick="showScreen('screen-menu')">戻る</button>
+</div>
+
+<div id="screen-chars" class="screen">
+  <h3>ファイター選択（全61体枠）</h3>
+  <div style="margin-bottom:6px;font-size:13px;" id="stage-select-wrap">ステージ:
+    <select id="stage-select"><option value="default">戦場（基本）</option><option value="custom">自作ステージ</option></select>
+  </div>
+  <div class="grid-list" id="char-grid"></div>
+  <div style="display:flex;gap:10px;margin-top:10px;">
+    <button class="btn btn-small" style="background:#555;" onclick="showScreen('screen-menu')">戻る</button>
+    <button class="btn btn-small" onclick="startMatch()">バトル開始！</button>
+  </div>
+</div>
+
+<div id="screen-icons" class="screen">
+  <h3>アイコン変更</h3>
+  <div class="grid-list" id="icon-grid"></div>
+  <button class="btn btn-small" onclick="showScreen('screen-menu')">戻る</button>
+</div>
+
+<div id="screen-editor" class="screen">
+  <h3>ステージ作成（タップで足場追加）</h3>
+  <canvas id="editorCanvas" width="800" height="500"></canvas>
+  <div style="display:flex;gap:10px;margin-top:8px;">
+    <button class="btn btn-small" style="background:#555;" onclick="clearCustomStage()">全消し</button>
+    <button class="btn btn-small btn-sub" onclick="saveCustomStage()">保存して戻る</button>
+  </div>
+</div>
+
+<div id="screen-battle" class="screen">
+  <div class="hud">
+    <div style="color:#05d9e8;"><span id="b-p1-name">1P</span>: <span id="p1-dmg">0</span>% (KO:<span id="p1-ko">0</span>/2)</div>
+    <div id="battle-title" style="color:#f9c74f;">BATTLE</div>
+    <div style="color:#ff2a6d;"><span id="b-p2-name">CPU</span>: <span id="p2-dmg">0</span>% (KO:<span id="p2-ko">0</span>/2)</div>
+  </div>
+  <canvas id="gameCanvas" width="800" height="500"></canvas>
+  <div class="touch-controls">
+    <div class="pad-group">
+      <div class="pad-btn" id="btn-left">◀</div>
+      <div class="pad-btn" id="btn-right">▶</div>
+    </div>
+    <div class="pad-group">
+      <div class="pad-btn btn-jmp" id="btn-jump">跳ぶ</div>
+      <div class="pad-btn btn-atk" id="btn-attack">通常</div>
+      <div class="pad-btn btn-spc" id="btn-special">必殺</div>
+    </div>
+  </div>
+  <button class="btn btn-small" style="margin-top:8px;background:#444;" onclick="endBattle(false)">降参して戻る</button>
+</div>
+<script>
+const CHARACTERS = new Array();
+const BASE_COLORS = new Array("#05d9e8","#ff2a6d","#f9c74f","#9b5de5","#00f5d4","#ff7b00");
+for(let i=0;i<61;i++){
+  let unlock = i<2 ? 0 : (i<15 ? 1 : (i<30 ? 2 : (i<45 ? 3 : (i<60 ? 4 : 5))));
+  CHARACTERS.push({
+    id:i,
+    name:"No." + String(i+1).padStart(2,'0') + (i===0?" ブレイズ":(i===60?" オメガ":" ファイター")),
+    color:BASE_COLORS.at(i % BASE_COLORS.length),
+    speed:4.2 + (i % 5)*0.5,
+    jump:-11 - (i % 4)*0.6,
+    power:10 + (i % 6)*1.5,
+    weight:0.85 + (i % 4)*0.12,
+    special:(i % 2 === 0) ? "shot" : "dash",
+    unlockStage:unlock
+  });
+}
+
+const ICONS = new Array(
+  {emoji:"🔥",unlockStage:0},{emoji:"⚡",unlockStage:1},{emoji:"👑",unlockStage:2},
+  {emoji:"🐉",unlockStage:3},{emoji:"🌟",unlockStage:4},{emoji:"🏆",unlockStage:5}
+);
+
+const STORY_STAGES = new Array(
+  {stage:1,title:"第1話：始まりの闘技場",enemyId:1,level:"easy",reward:"フリー対戦＆キャラNo.3〜15解放"},
+  {stage:2,title:"第2話：重装の巨人",enemyId:5,level:"easy",reward:"アイコン変更＆キャラNo.16〜30解放"},
+  {stage:3,title:"第3話：影の刺客",enemyId:18,level:"normal",reward:"ステージ作成＆キャラNo.31〜45解放"},
+  {stage:4,title:"第4話：聖騎士の試練",enemyId:35,level:"normal",reward:"フレンド通信対戦＆キャラNo.46〜60解放"},
+  {stage:5,title:"最終話：王者オメガ",enemyId:60,level:"hard",reward:"No.61オメガ＆王者アイコン🏆解放"}
+);
+
+let saveData = JSON.parse(localStorage.getItem('smash61_save')) || {
+  clearedStage:0,
+  selectedIcon:"🔥",
+  customPlatforms: new Array({x:200,y:380,w:400,h:25,color:"#05d9e8"})
+};
+
+function saveProgress(){localStorage.setItem('smash61_save',JSON.stringify(saveData));updateMenuUI();}
+function resetSaveData(){if(confirm("進行データをリセットしますか？")){localStorage.removeItem('smash61_save');location.reload();}}
+
+let selectedCharId=0, battleMode='free', currentStoryStage=null;
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+
+function updateMenuUI(){
+  document.getElementById('current-icon').innerText=saveData.selectedIcon;
+  document.getElementById('story-progress-text').innerText=saveData.clearedStage;
+  document.getElementById('unlocked-char-count').innerText=CHARACTERS.filter(c=>c.unlockStage<=saveData.clearedStage).length;
+  document.getElementById('menu-battle').disabled=saveData.clearedStage<1;
+  document.getElementById('menu-icon').disabled=saveData.clearedStage<2;
+  document.getElementById('menu-stage').disabled=saveData.clearedStage<3;
+  document.getElementById('menu-friend').disabled=saveData.clearedStage<4;
+}
+
+function openStory(){
+  const list=document.getElementById('story-list');list.innerHTML='';
+  STORY_STAGES.forEach(st=>{
+    const ok=st.stage<=saveData.clearedStage+1,cl=st.stage<=saveData.clearedStage;
+    const btn=document.createElement('button');btn.className='btn';btn.style.textAlign='left';btn.disabled=!ok;
+    btn.innerHTML=`${cl?'✅':(ok?'▶':'🔒')} ${st.title}<br><span style="font-size:11px;color:#ffd166;">報酬: ${st.reward}</span>`;
+    btn.onclick=()=>{battleMode='story';currentStoryStage=st;openCharSelect('story');};
+    list.appendChild(btn);
+  });
+  showScreen('screen-story');
+}
+
+function openCharSelect(mode){
+  battleMode=mode;
+  document.getElementById('stage-select-wrap').style.display = (mode==='online_guest') ? 'none' : 'block';
+  const grid=document.getElementById('char-grid');grid.innerHTML='';
+  CHARACTERS.forEach(c=>{
+    const ok=c.unlockStage<=saveData.clearedStage;
+    const card=document.createElement('div');card.className=`card ${ok?'':'locked'} ${selectedCharId===c.id?'selected':''}`;
+    card.innerHTML=`<div style="width:20px;height:20px;background:${ok?c.color:'#555'};margin:0 auto 4px;border-radius:4px;"></div><b>${ok?c.name:'？？？'}</b><br><span style="font-size:10px;color:#aaa;">${ok?(c.special==='shot'?'必殺:光弾':'必殺:突進'):'第'+c.unlockStage+'話解放'}</span>`;
+    if(ok)card.onclick=()=>{selectedCharId=c.id;openCharSelect(mode);};
+    grid.appendChild(card);
+  });
+  showScreen('screen-chars');
+}
+
+function openIcons(){
+  const grid=document.getElementById('icon-grid');grid.innerHTML='';
+  ICONS.forEach(ic=>{
+    const ok=ic.unlockStage<=saveData.clearedStage;
+    const card=document.createElement('div');card.className=`card ${ok?'':'locked'} ${saveData.selectedIcon===ic.emoji?'selected':''}`;
+    card.innerHTML=`<div style="font-size:28px;">${ok?ic.emoji:'🔒'}</div><div style="font-size:11px;">${ok?'選択可':'第'+ic.unlockStage+'話解放'}</div>`;
+    if(ok)card.onclick=()=>{saveData.selectedIcon=ic.emoji;saveProgress();openIcons();};
+    grid.appendChild(card);
+  });
+  showScreen('screen-icons');
+}
+
+const edCanvas=document.getElementById('editorCanvas'),edCtx=edCanvas.getContext('2d');
+function openStageEditor(){showScreen('screen-editor');drawEditor();}
+function drawEditor(){
+  edCtx.clearRect(0,0,800,500);edCtx.fillStyle='#aaa';edCtx.font='14px sans-serif';
+  edCtx.fillText('タップした位置に足場（幅120）を追加します',20,30);
+  saveData.customPlatforms.forEach(p=>{edCtx.fillStyle=p.color;edCtx.fillRect(p.x,p.y,p.w,p.h);});
+}
+edCanvas.addEventListener('pointerdown',e=>{
+  const r=edCanvas.getBoundingClientRect();
+  const x=(e.clientX-r.left)*(800/r.width)-60,y=(e.clientY-r.top)*(500/r.height)-10;
+  saveData.customPlatforms.push({x:Math.max(0,Math.min(680,x)),y:Math.max(50,Math.min(450,y)),w:120,h:16,color:'#05d9e8'});
+  drawEditor();
+});
+function clearCustomStage(){saveData.customPlatforms=new Array({x:250,y:400,w:300,h:20,color:'#05d9e8'});drawEditor();}
+function saveCustomStage(){saveProgress();alert("自作ステージを保存しました！");showScreen('screen-menu');}
+
+let peer=null, conn=null, isOnlineHost=false, remoteKeys=new Map();
+function openOnlineLobby(){
+  document.getElementById('host-info').innerText='';
+  document.getElementById('join-status').innerText='';
+  showScreen('screen-online');
+}
+function hostOnlineRoom(){
+  if(peer)peer.destroy();
+  const roomId = String(Math.floor(1000 + Math.random()*9000));
+  document.getElementById('host-info').innerText="通信準備中...";
+  peer = new Peer("smash61room-" + roomId);
+  peer.on('open',()=>{
+    document.getElementById('host-info').innerText="合言葉：【 " + roomId + " 】\n友達が参加するのを待っています...";
+  });
+  peer.on('connection',c=>{
+    conn = c; isOnlineHost = true;
+    setupConnection();
+    openCharSelect('online_host');
+  });
+}
+function joinOnlineRoom(){
+  const code = document.getElementById('join-code').value.trim();
+  if(code.length!==4){alert("4桁の数字を入れてください");return;}
+  if(peer)peer.destroy();
+  document.getElementById('join-status').innerText="接続中...";
+  peer = new Peer();
+  peer.on('open',()=>{
+    conn = peer.connect("smash61room-" + code);
+    conn.on('open',()=>{
+      isOnlineHost = false;
+      setupConnection();
+      openCharSelect('online_guest');
+    });
+  });
+}
+function setupConnection(){
+  conn.on('data',data=>{
+    if(data.type==='input'){
+      remoteKeys.set('left',data.left);
+      remoteKeys.set('right',data.right);
+      if(data.jump && p2)p2.jump();
+      if(data.attack && p2)p2.attack();
+      if(data.special && p2)p2.specialAttack();
+    }else if(data.type==='start_guest'){
+      startOnlineGuestBattle(data.hostCharId, data.guestCharId, data.platforms);
+    }else if(data.type==='state' && !isOnlineHost && battleRunning){
+      p1.x=data.p1.x; p1.y=data.p1.y; p1.damage=data.p1.damage; p1.koCount=data.p1.koCount; p1.facing=data.p1.facing; p1.isAttacking=data.p1.atk;
+      p2.x=data.p2.x; p2.y=data.p2.y; p2.damage=data.p2.damage; p2.koCount=data.p2.koCount; p2.facing=data.p2.facing; p2.isAttacking=data.p2.atk;
+      projectiles = data.proj;
+    }else if(data.type==='end' && !isOnlineHost){
+      endBattle(data.guestWon);
+    }
+  });
+}
+
+const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d'),GRAVITY=0.6;
+let activePlatforms=new Array(),projectiles=new Array(),p1,p2,battleRunning=false,cpuDifficulty='normal';
+
+class Fighter{
+  constructor(x,y,d,ctrl,cpu){
+    this.spawnX=x;this.spawnY=y;this.x=x;this.y=y;this.w=36;this.h=48;this.data=d;this.controls=ctrl;this.isCpu=cpu;
+    this.vx=0;this.vy=0;this.jumpsLeft=2;this.facing=1;this.damage=0;this.koCount=0;this.isAttacking=false;this.cooldown=0;this.hitstun=0;
+  }
+  respawn(opp){
+    this.x=this.spawnX;this.y=this.spawnY;this.vx=0;this.vy=0;this.damage=0;this.jumpsLeft=2;this.hitstun=0;
+    if(opp){
+      opp.koCount++;
+      if(opp.koCount>=2){
+        if(battleMode==='online_host' && conn)conn.send({type:'end',guestWon:(opp===p2)});
+        endBattle(opp===p1);
+      }
+    }
+  }
+  attack(){if(this.cooldown>0||this.hitstun>0)return;this.isAttacking=true;this.cooldown=22;setTimeout(()=>{this.isAttacking=false;},120);}
+  specialAttack(){
+    if(this.cooldown>0||this.hitstun>0)return;this.cooldown=40;
+    if(this.data.special==='shot')projectiles.push({ownerIsP1:(this===p1),x:this.facing===1?this.x+this.w:this.x-16,y:this.y+16,vx:this.facing*9,w:16,h:16,power:this.data.power*0.8,color:this.data.color});
+    else{this.vx=this.facing*16;this.isAttacking=true;setTimeout(()=>{this.isAttacking=false;},180);}
+  }
+  jump(){if(this.jumpsLeft>0&&this.hitstun<=0){this.vy=this.data.jump;this.jumpsLeft--;}}
+  thinkAI(opp){
+    const dx=opp.x-this.x,dy=opp.y-this.y,dist=Math.abs(dx);
+    let rate=cpuDifficulty==='easy'?0.03:(cpuDifficulty==='hard'?0.18:0.08);
+    if(this.x<120||this.x>680){this.vx=this.x<400?this.data.speed:-this.data.speed;this.facing=this.vx>0?1:-1;if(this.y>320&&this.vy>0)this.jump();return;}
+    if(dist>50){this.vx=dx>0?this.data.speed*0.85:-this.data.speed*0.85;this.facing=dx>0?1:-1;}else this.vx*=0.7;
+    if(dy<-60&&Math.random()<0.04)this.jump();
+    if(dist<65&&Math.abs(dy)<40&&Math.random()<rate)this.attack();
+    if(dist>150&&Math.abs(dy)<30&&Math.random()<rate*0.5)this.specialAttack();
+  }
+  update(kMap,opp){
+    if(this.cooldown>0)this.cooldown--;
+    if(this.hitstun>0){this.hitstun--;this.vx*=0.96;}
+    else if(this.isCpu)this.thinkAI(opp);
+    else{
+      if(kMap.get(this.controls.left)){this.vx=-this.data.speed;this.facing=-1;}
+      else if(kMap.get(this.controls.right)){this.vx=this.data.speed;this.facing=1;}
